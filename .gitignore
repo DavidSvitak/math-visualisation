@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Manim output (videos, images, cached Tex/text SVGs, partial movie files)
+media/
+
+# Finished files collected by tools/render_marked.py
+rendered/
