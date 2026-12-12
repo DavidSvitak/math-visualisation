@@ -1,0 +1,86 @@
+name: Render manim scenes
+
+# Renders the scripts marked with  __manim__ = "render"  and uploads the
+# results as a workflow artifact.
+#   push             -> only marked scripts changed by that push
+#   manual dispatch  -> every marked script
+#
+# Runs are deliberately not cancelled when a newer push arrives: each run only
+# covers its own push, so a cancelled run's scripts would never be rendered.
+
+on:
+  push:
+    paths:
+      - "**.py"
+  workflow_dispatch:
+    inputs:
+      quality:
+        description: "Quality: l=480p15, m=720p30, h=1080p60, k=4K"
+        type: choice
+        options: [l, m, h, k]
+        default: h
+
+permissions:
+  contents: read
+
+env:
+  # Empty on manual runs, which makes the script select every marked script.
+  SINCE: ${{ github.event_name == 'push' && github.event.before || '' }}
+  QUALITY: ${{ inputs.quality || 'h' }}
+
+jobs:
+  select:
+    name: Find scripts to render
+    runs-on: ubuntu-latest
+    outputs:
+      count: ${{ steps.pick.outputs.count }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the diff needs the commit from before the push
+
+      - id: pick
+        run: |
+          python3 tools/render_marked.py list ${SINCE:+--since "$SINCE"} > targets.txt
+          cat targets.txt
+          echo "count=$(wc -l < targets.txt)" >> "$GITHUB_OUTPUT"
+
+  render:
+    name: Render
+    needs: select
+    # Skips the slow LaTeX install when the push touched no marked script.
+    if: needs.select.outputs.count != '0'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install LaTeX and the Cairo/Pango headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libcairo2-dev libpango1.0-dev \
+            texlive-latex-base texlive-latex-recommended texlive-latex-extra \
+            texlive-fonts-recommended texlive-science dvisvgm cm-super
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install manim
+        run: |
+          uv venv --python 3.14
+          uv pip install -r requirements.txt
+
+      - name: Render
+        run: |
+          .venv/bin/python tools/render_marked.py render ${SINCE:+--since "$SINCE"} \
+            --quality "$QUALITY" --out rendered
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }} # keep what did render even if one script failed
+        with:
+          name: manim-renders-${{ github.run_number }}
+          path: rendered/
+          if-no-files-found: warn
