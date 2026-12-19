@@ -47,9 +47,9 @@ TABLE_VALUES = [
 TURN_TIME = 16
 
 
-def circle_point(angle, radius=SMALL_RADIUS):
-    # Point at the given angle, on the small circle or in another distance from its centre
-    return CIRCLE_CENTER + radius * np.array([np.cos(angle), np.sin(angle), 0])
+def circle_point(angle, radius=SMALL_RADIUS, center=CIRCLE_CENTER):
+    # Point at the given angle, on the small circle or on another circle
+    return center + radius * np.array([np.cos(angle), np.sin(angle), 0])
 
 
 def make_unit_circle(radius=SMALL_RADIUS, center=CIRCLE_CENTER):
@@ -119,24 +119,24 @@ def make_equation():
     return VGroup(eq_box, eq)
 
 
-def make_angle_arc(angle):
+def make_angle_arc(angle, radius=ANGLE_RADIUS, center=CIRCLE_CENTER):
     # Sizes of the arrow tip, a small angle has a smaller tip
-    tip_angle = min(0.16 / ANGLE_RADIUS, angle)
-    tip_width = 0.14 * tip_angle / (0.16 / ANGLE_RADIUS)
+    tip_angle = min(0.16 / radius, angle)
+    tip_width = 0.14 * tip_angle / (0.16 / radius)
 
     # Arc from the horizontal line towards the radius
     arc = Arc(
-        radius=ANGLE_RADIUS,
+        radius=radius,
         start_angle=0,
         angle=angle - tip_angle,
-        arc_center=CIRCLE_CENTER,
+        arc_center=center,
         color=X_AXIS_COLOR,
         stroke_width=3,
     )
 
     # Arrow tip at the radius, it shows the orientation of the angle
-    tip_end = circle_point(angle, ANGLE_RADIUS)
-    tip_start = circle_point(angle - tip_angle, ANGLE_RADIUS)
+    tip_end = circle_point(angle, radius, center)
+    tip_start = circle_point(angle - tip_angle, radius, center)
     tip_side = rotate_vector(normalize(tip_end - tip_start), PI / 2) * tip_width / 2
     tip = Polygon(
         tip_end,
@@ -221,6 +221,14 @@ class UnitCircleIntro(Scene):
         circumference_label = MathTex(r"o = 2\pi r = 2\pi", color=CIRCLE_COLOR).scale(0.9).next_to(circle, RIGHT, buff=0.6)
         circumference_text = Text("obvod", font_size=24, color=CIRCLE_COLOR).next_to(circumference_label, UP, buff=0.15)
 
+        # Angle x between the horizontal direction and the radius
+        angle = ValueTracker(0.01)
+        angle_guide = DashedLine(ORIGIN, RIGHT * BIG_RADIUS, dash_length=0.08, color=GRAY, stroke_width=2)
+        angle_arc = always_redraw(lambda: make_angle_arc(angle.get_value(), 0.9, ORIGIN))
+        angle_name = MathTex("x", color=CIRCLE_COLOR).scale(0.9).move_to(circle_point(PI / 8, 1.3, ORIGIN))
+        angle_text = Paragraph("Úhel je měřen", "v radiánech", alignment="center", font_size=24, color=CIRCLE_COLOR).next_to(circumference_label, DOWN, buff=0.5)
+        angle_label = MathTex(r"x = 45^{\circ} = \frac{\pi}{4}", color=CIRCLE_COLOR).scale(0.9).next_to(angle_text, DOWN, buff=0.15)
+
         # Write the title and draw the circle
         self.play(Write(title))
         self.play(Create(circle), run_time=2)
@@ -235,10 +243,18 @@ class UnitCircleIntro(Scene):
         self.play(Write(circumference_label), FadeIn(circumference_text))
         self.wait(1.5)
 
-        # Hide the radius and the circumference
+        # Draw the arc of the angle x up to the radius and show that it is measured in radians
+        self.play(Create(angle_guide))
+        self.add(angle_arc)
+        self.play(angle.animate.set_value(PI / 4), FadeIn(angle_name), run_time=1.5)
+        self.play(Write(angle_label), FadeIn(angle_text))
+        self.wait(2)
+
+        # Hide the radius, the circumference and the angle
         self.play(
             FadeOut(center_dot), FadeOut(radius_line), FadeOut(radius_label), FadeOut(radius_text),
             FadeOut(circumference), FadeOut(circumference_label), FadeOut(circumference_text),
+            FadeOut(angle_guide), FadeOut(angle_arc), FadeOut(angle_name), FadeOut(angle_text), FadeOut(angle_label),
         )
 
         # Draw the horizontal and the vertical line into the circle
